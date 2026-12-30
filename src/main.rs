@@ -337,7 +337,11 @@ fn main() -> Result<()> {
     if s3_proxy::bench_metadata::is_requested(&args) {
         std::process::exit(s3_proxy::bench_metadata::main_entry(&args));
     }
+    // Local patch: tokio's default blocking pool is 512 threads. Streamed disk hits hold one
+    // blocking thread each until the client takes the data, so slow clients exhausted the pool
+    // and starved every other disk operation.
     let runtime = tokio::runtime::Builder::new_multi_thread()
+        .max_blocking_threads(2048)
         .enable_all()
         .build()
         .expect("Failed building the Runtime");
