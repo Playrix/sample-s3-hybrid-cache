@@ -2014,6 +2014,21 @@ impl HttpProxy {
                                 warn!("Failed to set TCP_NODELAY for {}: {}", addr, e);
                             }
 
+                            // Local patch: TCP keepalive on client connections. Without it a
+                            // client that vanished mid-upload (VM deleted, no FIN) left the
+                            // request waiting on its body forever, holding a concurrency permit
+                            // and a blocking thread. Live peers answer the probes from their
+                            // kernel, so idle but alive connections are not affected.
+                            let keepalive = socket2::TcpKeepalive::new()
+                                .with_time(Duration::from_secs(60))
+                                .with_interval(Duration::from_secs(10))
+                                .with_retries(3);
+                            if let Err(e) =
+                                socket2::SockRef::from(&stream).set_tcp_keepalive(&keepalive)
+                            {
+                                warn!("Failed to set TCP keepalive for {}: {}", addr, e);
+                            }
+
                             let config = Arc::clone(&self.config);
                             let cache_manager = Arc::clone(&self.cache_manager);
                             let s3_client = Arc::clone(&self.s3_client);
